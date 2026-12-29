@@ -31,7 +31,7 @@ export type AuthFileIdentity = {
 };
 
 /** AuthFileItem 有索引签名，后端给非字符串也能通过类型检查——这里挡住。 */
-const readIdentityText = (value: unknown): string =>
+export const readIdentityText = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
 
 /** 去掉 .json 后缀（大小写不敏感），仅在剥完仍有内容时生效。 */

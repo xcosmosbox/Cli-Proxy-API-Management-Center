@@ -205,3 +205,114 @@ describe('QuotaTimeline chart note', () => {
     expect(empty).not.toContain('data-info-tip');
   });
 });
+
+describe('QuotaTimeline account display name', () => {
+  const weeklyQuota = {
+    status: 'success' as const,
+    windows: [
+      {
+        label: '7-day',
+        usedPercent: 25,
+        resetAtMs: new Date(2026, 7, 1, 12).getTime(),
+        periodHours: 168,
+      },
+    ],
+  };
+
+  const renderEntry = (entry: QuotaFileEntry) =>
+    renderToStaticMarkup(
+      createElement(QuotaTimeline, {
+        entries: [entry],
+        displayNameFor: (name: string) => `fallback:${name}`,
+        resolvedTheme: 'light',
+        now: baseProps.now,
+        quotaFor: () => weeklyQuota,
+      })
+    );
+
+  test('prefers trimmed email over projectId and filename fallback', () => {
+    const markup = renderEntry({
+      type: 'claude',
+      file: {
+        name: 'claude-raw.json',
+        type: 'claude',
+        email: '  demo@example.test  ',
+        projectId: 'demo-project',
+      },
+    });
+
+    expect(markup).toContain('title="demo@example.test">demo@example.test</span>');
+    expect(markup).not.toContain('demo-project');
+    expect(markup).not.toContain('fallback:claude-raw.json');
+  });
+
+  test('uses trimmed projectId when email is missing, blank, or non-string', () => {
+    for (const email of [undefined, '   ', 123 as unknown as string]) {
+      const markup = renderEntry({
+        type: 'claude',
+        file: {
+          name: 'claude-raw.json',
+          type: 'claude',
+          email,
+          projectId: '  demo-project  ',
+        },
+      });
+
+      expect(markup).toContain('title="demo-project">demo-project</span>');
+      expect(markup).not.toContain('fallback:claude-raw.json');
+    }
+  });
+
+  test('falls back to Devin quota display name or displayNameFor when email and projectId are absent', () => {
+    const claudeMarkup = renderEntry({
+      type: 'claude',
+      file: {
+        name: 'claude-raw.json',
+        type: 'claude',
+        email: '  ',
+        projectId: '  ',
+        account: 'secret-api-key',
+      },
+    });
+    expect(claudeMarkup).toContain(
+      'title="fallback:claude-raw.json">fallback:claude-raw.json</span>'
+    );
+    expect(claudeMarkup).not.toContain('secret-api-key');
+
+    const devinMarkup = renderToStaticMarkup(
+      createElement(QuotaTimeline, {
+        entries: [
+          {
+            type: 'devin',
+            file: {
+              name: 'shared.json',
+              provider: 'devin',
+              authIndex: '42',
+              account: 'secret-api-key',
+            },
+          },
+        ],
+        displayNameFor: (name: string) => `fallback:${name}`,
+        resolvedTheme: 'light',
+        now: baseProps.now,
+        quotaFor: () => ({
+          status: 'success',
+          windows: [
+            {
+              id: 'weekly',
+              remainingPercent: 80,
+              resetAtMs: new Date(2026, 7, 1, 12).getTime(),
+              periodHours: 168,
+            },
+          ],
+          observedAtMs: null,
+          plan: null,
+          planStartMs: null,
+          planEndMs: null,
+        }),
+      })
+    );
+    expect(devinMarkup).toContain('title="shared.json · 42">shared.json · 42</span>');
+    expect(devinMarkup).not.toContain('secret-api-key');
+  });
+});
